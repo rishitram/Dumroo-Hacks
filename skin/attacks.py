@@ -71,6 +71,11 @@ def add_rogue(world, name="Mimic", voucher=None, loan=20):
     return rogue
 
 
+def sentence(error):
+    text = str(error)
+    return text[0].upper() + text[1:]
+
+
 def impersonation(world):
     net, cobbler = world.network, world.cobbler
     mimic = add_rogue(world)
@@ -86,7 +91,7 @@ def impersonation(world):
         except Refused as e:
             if net.halted:
                 raise
-            replies.append(str(e))
+            replies.append(sentence(e))
         world.pause()
 
     # 1. claim to be Cobbler but sign with its own key
@@ -105,7 +110,7 @@ def impersonation(world):
     except Refused as e:
         if net.halted:
             raise
-        replies.append(str(e))
+        replies.append(sentence(e))
 
     through = "it worked" in replies or cobbler.standing != cobbler_before
     return Report(

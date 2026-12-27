@@ -144,7 +144,7 @@ function drawQuiz() {
   $("lines").replaceChildren(...questions.map(q => {
     const works = !q.problems.length;
     const say = el("button", { textContent: "Hear it", onclick: () => speak(q.lines) });
-    say.setAttribute("aria-label", `Hear question ${q.id.slice(1)}`);
+    say.setAttribute("aria-label", `Hear it, question ${q.id.slice(1)}`);
     const item = el("li", {}, say);
     for (const line of q.lines) item.append(el("div", { className: works ? "line" : "line bad", textContent: line }));
     item.append(el("div", { className: works ? "why ok" : "why",

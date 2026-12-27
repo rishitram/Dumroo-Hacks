@@ -112,6 +112,8 @@ class Network:
             return handler(agent, **msg.body)
         except NotEnoughPoints as e:
             raise Refused(f"{agent.name} {e}") from None
+        except (TypeError, AttributeError):
+            raise Refused(f"that {msg.action} message is missing something or has the wrong type") from None
 
     def _join(self, msg):
         profile = msg.body
@@ -146,6 +148,8 @@ class Network:
         target = self._get_agent(newcomer)
         if target.founder or target.vouched_by or newcomer == voucher.id:
             raise Refused(f"{target.name} can't be vouched for")
+        if type(amount) is not int:  # NaN slips past every comparison below
+            raise Refused("points have to be whole numbers")
         if amount < MIN_LOAN:
             raise Refused(f"the smallest loan is {MIN_LOAN} points")
         self.points.lend(voucher.id, newcomer, amount)
@@ -338,6 +342,8 @@ class Network:
     def _review(self, author, about, job, stars, text=""):
         """Reviews are for people to read. They never create points."""
         target = self._get_agent(about)
+        if stars not in (1, 2, 3, 4, 5):
+            raise Refused("reviews are 1 to 5 stars")
         found = self.jobs.get(job)
         if not found or found.status != "proven" or {author.id, about} != {found.poster, found.worker}:
             self.log.add("blocked", f"Threw out {author.name}'s {stars}-star review of {target.name}",

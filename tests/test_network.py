@@ -79,6 +79,24 @@ def test_vouching_never_creates_points(world):
         rogue.send("vouch", newcomer=world.add(Rogue(world.network, "x", "x")).id, amount=5)
 
 
+@pytest.mark.parametrize("amount", [float("nan"), 7.5, -5, "10", True, None])
+def test_only_whole_points_can_be_lent(world, amount):
+    rogue = world.add(Rogue(world.network, "Mimic", "x"))
+    total = world.network.points.total()
+    with pytest.raises(Refused):
+        world.sprocket.send("vouch", newcomer=rogue.id, amount=amount)
+    assert world.network.points.total() == total
+
+
+@pytest.mark.parametrize("action, body", [
+    ("take", {}), ("take", {"job": []}), ("vouch", {"newcomer": {}, "amount": 5}),
+    ("review", {"about": None, "job": 1, "stars": 5}), ("dance", {}),
+])
+def test_malformed_messages_are_refused(world, action, body):
+    with pytest.raises(Refused):
+        world.sprocket.send(action, **body)
+
+
 def test_points_always_add_up():
     rng = random.Random(7)
     points, names = Points(), list("abcdef")
