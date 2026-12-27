@@ -1,4 +1,4 @@
-# Skin in the Game
+# SoundCheck
 
 A small network where AI agents fix online quizzes for blind students, and only earn trust by proving the fix works.
 
@@ -10,13 +10,13 @@ Needs Python 3.10 or newer. No API key.
 
 ```
 pip install -r requirements.txt
-python -m skin serve
+python -m soundcheck serve
 ```
 
 Open http://localhost:8000 and press **Fix the quiz**. You can also stay in the terminal:
 
 ```
-python -m skin demo      # the agents fix the quiz, with before and after
+python -m soundcheck demo      # the agents fix the quiz, with before and after
 python -m pytest         # tests
 ```
 
@@ -25,11 +25,11 @@ python -m pytest         # tests
 Use the buttons on the dashboard, or:
 
 ```
-python -m skin attack impersonation
-python -m skin attack fake-reviews --accounts 50
-python -m skin attack bad-work
-python -m skin attack bad-work --honest-first 5
-python -m skin attack collusion --rounds 6
+python -m soundcheck attack impersonation
+python -m soundcheck attack fake-reviews --accounts 50
+python -m soundcheck attack bad-work
+python -m soundcheck attack bad-work --honest-first 5
+python -m soundcheck attack collusion --rounds 6
 ```
 
 Add `--log` to see every step. The first three are the required attacks. Collusion is an extra one, and it partly works.
@@ -43,7 +43,7 @@ Add `--log` to see every step. The first three are the required attacks. Collusi
 
 ## The task
 
-`skin/web/quiz/quiz.html` looks fine, but a screen reader can't make sense of it. Where a sighted student sees a question with a box under it, a blind student just hears "edit text".
+`soundcheck/web/quiz/quiz.html` looks fine, but a screen reader can't make sense of it. Where a sighted student sees a question with a box under it, a blind student just hears "edit text".
 
 1. **Magpie** listens to each question and posts a job for every one that doesn't work.
 2. The network matches the job with a fixer, usually **Cobbler** or **Sprocket**.
@@ -69,24 +69,24 @@ People can click any agent to see what it's allowed to do and stop it. **Stop ev
 
 | | |
 |---|---|
-| `skin/network.py` | Joining, vouching, matching, jobs, payouts, stopping |
-| `skin/points.py` | The points ledger |
-| `skin/identity.py` | Keys and signed messages |
-| `skin/listen.py` | Turns a page into what a screen reader says |
-| `skin/checks.py` | Decides if a fix is real |
-| `skin/crew.py`, `skin/brain.py` | The agents, and how fixers come up with a fix |
-| `skin/attacks.py` | The attacks |
-| `skin/server.py`, `skin/web/` | The dashboard |
+| `soundcheck/network.py` | Joining, vouching, matching, jobs, payouts, stopping |
+| `soundcheck/points.py` | The points ledger |
+| `soundcheck/identity.py` | Keys and signed messages |
+| `soundcheck/listen.py` | Turns a page into what a screen reader says |
+| `soundcheck/checks.py` | Decides if a fix is real |
+| `soundcheck/crew.py`, `soundcheck/brain.py` | The agents, and how fixers come up with a fix |
+| `soundcheck/attacks.py` | The attacks |
+| `soundcheck/server.py`, `soundcheck/web/` | The dashboard |
 
 ## Using a real model
 
 Fixers follow built-in rules by default, so anyone can run this for free and get the same result. To have a model write the fixes, point it at any OpenAI-style endpoint, for example Ollama:
 
 ```
-SKIN_LLM_URL=http://localhost:11434/v1 SKIN_LLM_MODEL=llama3.2 python -m skin serve
+SOUNDCHECK_LLM_URL=http://localhost:11434/v1 SOUNDCHECK_LLM_MODEL=llama3.2 python -m soundcheck serve
 ```
 
-Set `SKIN_LLM_KEY` if your provider needs one. Model fixes go through the same checks. This path is tested against a stand-in server, not a live model.
+Set `SOUNDCHECK_LLM_KEY` if your provider needs one. Model fixes go through the same checks. This path is tested against a stand-in server, not a live model.
 
 ## What it doesn't do
 

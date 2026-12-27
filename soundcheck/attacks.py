@@ -1,10 +1,10 @@
 """The attacks. Each one builds a fresh network, lets a bad agent loose on it
 and reports what happened, including when the attack works.
 
-    python -m skin attack impersonation
-    python -m skin attack fake-reviews --accounts 50
-    python -m skin attack bad-work --honest-first 3
-    python -m skin attack collusion --rounds 6
+    python -m soundcheck attack impersonation
+    python -m soundcheck attack fake-reviews --accounts 50
+    python -m soundcheck attack bad-work --honest-first 3
+    python -m soundcheck attack collusion --rounds 6
 """
 from dataclasses import asdict, dataclass
 

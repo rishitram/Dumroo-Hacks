@@ -23,7 +23,7 @@ def show_points(network):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="skin")
+    parser = argparse.ArgumentParser(prog="soundcheck")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="three agents make a quiz work for a blind student")
     attack = commands.add_parser("attack", help="run one attack")
@@ -39,7 +39,7 @@ def main():
     if args.command == "serve":
         import uvicorn
         print(f"Dashboard: http://localhost:{args.port}")
-        uvicorn.run("skin.server:app", port=args.port, log_level="warning")
+        uvicorn.run("soundcheck.server:app", port=args.port, log_level="warning")
         return
 
     world = World()

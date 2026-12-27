@@ -1,6 +1,6 @@
 import pytest
 
-from skin import attacks
+from soundcheck import attacks
 
 
 def test_impersonation_is_blocked():

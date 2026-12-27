@@ -1,7 +1,7 @@
 """How a Fixer repairs a question.
 
 By default it follows the rules below, so the project runs with no API key.
-Set SKIN_LLM_URL to any OpenAI-style endpoint (Ollama, Gemini, OpenAI) and it
+Set SOUNDCHECK_LLM_URL to any OpenAI-style endpoint (Ollama, Gemini, OpenAI) and it
 asks a model instead. Either way the checker decides if the fix is any good.
 """
 import json
@@ -23,9 +23,9 @@ Don't change any visible text, input names or values. Reply with only the <secti
 
 
 def fix(page, question, notes=None):
-    if os.getenv("SKIN_LLM_URL"):
+    if os.getenv("SOUNDCHECK_LLM_URL"):
         try:
-            return ask_model(page, question, notes), f"Fixed by {os.getenv('SKIN_LLM_MODEL', 'a model')}"
+            return ask_model(page, question, notes), f"Fixed by {os.getenv('SOUNDCHECK_LLM_MODEL', 'a model')}"
         except (OSError, KeyError, ValueError) as e:
             print(f"model call failed ({e}), using the built-in rules")
     return apply_rules(page, question, notes or {})
@@ -65,14 +65,14 @@ def ask_model(page, question, notes):
     section = soup.find(id=question)
     description = (notes or {}).get("description", "none")
     request = urllib.request.Request(
-        os.environ["SKIN_LLM_URL"].rstrip("/") + "/chat/completions",
+        os.environ["SOUNDCHECK_LLM_URL"].rstrip("/") + "/chat/completions",
         data=json.dumps({
-            "model": os.getenv("SKIN_LLM_MODEL", "llama3.2"),
+            "model": os.getenv("SOUNDCHECK_LLM_MODEL", "llama3.2"),
             "messages": [{"role": "user", "content": PROMPT.format(html=section, notes=description)}],
             "temperature": 0,
         }).encode(),
         headers={"Content-Type": "application/json",
-                 "Authorization": f"Bearer {os.getenv('SKIN_LLM_KEY', 'none')}"},
+                 "Authorization": f"Bearer {os.getenv('SOUNDCHECK_LLM_KEY', 'none')}"},
     )
     with urllib.request.urlopen(request, timeout=60) as response:
         reply = json.load(response)["choices"][0]["message"]["content"]

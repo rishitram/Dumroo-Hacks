@@ -1,8 +1,8 @@
 import pytest
 
-from skin import brain, checks
-from skin.listen import listen
-from skin.world import NOTES, QUIZ
+from soundcheck import brain, checks
+from soundcheck.listen import listen
+from soundcheck.world import NOTES, QUIZ
 
 
 def fixed(question):

@@ -15,9 +15,9 @@ from .listen import listen, parse
 from .network import Refused
 from .world import NOTES, World
 
-STEP = float(os.getenv("SKIN_STEP", "0.9"))  # seconds between steps, so it's watchable
+STEP = float(os.getenv("SOUNDCHECK_STEP", "0.9"))  # seconds between steps, so it's watchable
 
-app = FastAPI(title="Skin in the Game")
+app = FastAPI(title="SoundCheck")
 
 
 class Stage:

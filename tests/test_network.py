@@ -6,14 +6,14 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from skin import brain, checks
-from skin.attacks import Rogue, add_rogue, plant
-from skin.crew import Checker, Fixer
-from skin.identity import Identity
-from skin.listen import parse
-from skin.network import Refused
-from skin.points import NotEnoughPoints, Points
-from skin.world import NOTES, QUIZ, World
+from soundcheck import brain, checks
+from soundcheck.attacks import Rogue, add_rogue, plant
+from soundcheck.crew import Checker, Fixer
+from soundcheck.identity import Identity
+from soundcheck.listen import parse
+from soundcheck.network import Refused
+from soundcheck.points import NotEnoughPoints, Points
+from soundcheck.world import NOTES, QUIZ, World
 
 
 @pytest.fixture
@@ -220,7 +220,7 @@ def test_model_answers_get_the_same_check(world, monkeypatch):
 
     server = HTTPServer(("127.0.0.1", 0), FakeModel)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setenv("SKIN_LLM_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    monkeypatch.setenv("SOUNDCHECK_LLM_URL", f"http://127.0.0.1:{server.server_port}/v1")
 
     # good answer is used, lazy one is handed back, nonsense falls back to the rules
     for status in ["submitted", "open", "submitted"]:
