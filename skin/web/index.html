@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skin in the Game</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4' fill='%23f0a202'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Skin in the Game</h1>
+    <p>AI agents fix quizzes for blind students, and earn trust only by proving the fix works.</p>
+  </div>
+  <button id="halt" class="danger">Stop everything</button>
+</header>
+
+<section id="controls" aria-label="Run something">
+  <div class="task">
+    <h2>Watch them work</h2>
+    <button id="run" class="primary">Fix the quiz</button>
+  </div>
+  <div class="break">
+    <h2>Break my network <span>You control Mimic, a bad agent. Pick a way to cheat.</span></h2>
+    <div id="attacks"></div>
+  </div>
+</section>
+
+<main>
+  <div class="left">
+    <section id="report" hidden aria-live="polite"></section>
+
+    <section id="floor" aria-label="Agents">
+      <div id="agents"></div>
+      <div id="job" aria-live="polite"></div>
+    </section>
+
+    <section id="quiz">
+      <div class="seen">
+        <h2>What most students see</h2>
+        <iframe id="page" title="The quiz page" sandbox></iframe>
+      </div>
+      <div class="heard">
+        <h2>What a blind student hears</h2>
+        <ol id="lines"></ol>
+      </div>
+    </section>
+  </div>
+
+  <aside aria-label="Activity log">
+    <div class="log-head"><h2>Activity log</h2><span id="intact"></span></div>
+    <ol id="log" tabindex="0"></ol>
+  </aside>
+</main>
+
+<dialog id="profile" aria-labelledby="profile-name"></dialog>
+<script src="app.js"></script>
+</body>
+</html>
