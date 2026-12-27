@@ -1,13 +1,22 @@
 """Sets up the network everyone starts from, and runs jobs on it."""
+import json
 from pathlib import Path
 
-from . import checks
 from .crew import Checker, Finder, Fixer
 from .network import Network, Refused
 
-GRADEBOOK = (Path(__file__).parent / "targets" / "gradebook.py").read_text()
-FUNCTIONS = ["find_student", "report_card", "parent_login", "class_list"]
-VALUES = {"parent_login": 30, "find_student": 20, "report_card": 10}
+HERE = Path(__file__).parent
+QUIZ = (HERE / "web" / "quiz" / "quiz.html").read_text()
+NOTES = json.loads((HERE / "quiz_notes.json").read_text())
+
+# one broken question each, for when an attack needs a job to work on
+SPARE_QUESTIONS = [
+    "What gas do plants take in?",
+    "Which part of a plant takes in water?",
+    "What makes leaves green?",
+    "What do bees carry between flowers?",
+    "Where in the leaf is food made?",
+]
 
 
 class World:
@@ -15,6 +24,7 @@ class World:
         self.network = Network(seed)
         self.pause = pause  # the dashboard uses this to slow things down
         self.members = {}
+        self.page = QUIZ  # what the dashboard shows
 
         self.magpie = self.add(Finder(self.network, "Magpie", "Maple Street School"), 60)
         self.cobbler = self.add(Fixer(self.network, "Cobbler", "Dev's Repair Shop"), 80)
@@ -34,7 +44,7 @@ class World:
         """Find a worker for a job and have it take it."""
         job = self.network.jobs[job_id]
         agent, why = self.network.find_partner(
-            "fix-sqli", "work", job.value, avoid=[job.poster, *job.turned_down])
+            "fix-quiz", "work", job.value, avoid=[job.poster, *job.turned_down])
         self.network.log.add("match", f"Matched job {job_id} with {agent.name}", why,
                              agent.id, job=job_id)
         self.pause()
@@ -64,25 +74,26 @@ class World:
     def check(self, job_id):
         return self.members[self.network.assign_checker(job_id)].check(job_id)
 
-    def fix_gradebook(self):
-        """The real task: find and fix every injection bug in the gradebook app."""
-        source = GRADEBOOK
-        for function in self.magpie.scan(source, FUNCTIONS):
+    def fix_quiz(self):
+        """The real task: make every question work for a student who can't see it."""
+        for question, value in self.magpie.scan(self.page, NOTES):
             self.pause()
-            job_id = self.magpie.send("post", function=function, source=source,
-                                      value=VALUES[function])
+            job_id = self.magpie.send("post", question=question, page=self.page, value=value,
+                                      notes=NOTES.get(question))
             self.pause()
             if not self.finish(job_id):
-                raise Refused(f"nobody could fix {function}")
+                raise Refused(f"nobody could fix {question}")
             job = self.network.jobs[job_id]
-            source = job.patch
+            self.page = job.fixed
             self.magpie.send("review", about=job.worker, job=job_id, stars=5,
-                             text=f"{function}() holds up")
-        return source
+                             text="Makes sense when I listen to it")
+        return self.page
 
-    def plant_bug(self, function="report_card"):
-        """A fresh copy of one buggy function, for when a scenario needs another job."""
-        name = f"{function}_{len(self.network.jobs) + 1}"
-        node = checks.get_function(GRADEBOOK, function)
-        code = "\n".join(GRADEBOOK.splitlines()[node.lineno - 1:node.end_lineno])
-        return name, code.replace(f"def {function}", f"def {name}") + "\n"
+    def spare_page(self):
+        """A one-question page with an answer box nobody named."""
+        n = len(self.network.jobs) + 1
+        text = SPARE_QUESTIONS[n % len(SPARE_QUESTIONS)]
+        section = (f'<section id="q{n}">\n<p class="question">{n}. {text}</p>\n'
+                   f'<input type="text" name="a{n}">\n</section>')
+        self.page = QUIZ[:QUIZ.index("<section")] + section + QUIZ[QUIZ.index("\n</form>"):]
+        return f"q{n}", self.page

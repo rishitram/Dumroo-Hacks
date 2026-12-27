@@ -2,6 +2,7 @@
 signed messages, the same way an outside agent would."""
 from . import brain, checks
 from .identity import Identity
+from .listen import parse
 
 
 class Member:
@@ -24,34 +25,45 @@ class Member:
 
 
 class Finder(Member):
-    skills = ["find-sqli"]
+    skills = ["find-gaps"]
     allowed = ["post", "vouch", "review"]
 
-    def scan(self, source, functions):
-        """Attack every function and return the ones that leak, worst first."""
-        found = {f: len(checks.leaks(source, f)) for f in functions}
-        return sorted((f for f in found if found[f]), key=found.get, reverse=True)
+    def scan(self, page, notes):
+        """Listen to every question and return the ones that don't work, hardest first."""
+        soup = parse(page)
+        broken = {}
+        for section in soup.find_all("section"):
+            if checks.problems(page, section["id"], notes.get(section["id"])):
+                broken[section["id"]] = self.value(section)
+        return sorted(broken.items(), key=lambda item: -item[1])
+
+    @staticmethod
+    def value(section):
+        if section.find("img"):
+            return 30
+        return 20 if section.find("table") or section.find("input", type="radio") else 10
 
 
 class Fixer(Member):
-    skills = ["fix-sqli"]
+    skills = ["fix-quiz"]
     allowed = ["work", "vouch", "review"]
 
     def work(self, job_id):
         job = self.network.jobs[job_id]
-        patch, note = brain.fix(job.source, job.function)
+        fixed, note = brain.fix(job.page, job.question, job.notes)
         # test your own work first: handing a job back is free, a false claim isn't
-        if checks.verdict(job.source, patch, job.function)["passed"]:
-            self.send("submit", job=job_id, patch=patch, note=note)
+        result = checks.verdict(job.page, fixed, job.question, job.notes)
+        if result["passed"]:
+            self.send("submit", job=job_id, fixed=fixed, note=note)
         else:
-            self.send("hand_back", job=job_id, note="My fix failed my own test")
+            self.send("hand_back", job=job_id, note=f"My fix failed my own test: {result['reason']}")
 
 
 class Checker(Member):
-    skills = ["check-sqli"]
+    skills = ["check-quiz"]
     allowed = ["check", "vouch", "review"]
 
     def check(self, job_id):
         job = self.network.jobs[job_id]
-        verdict = checks.verdict(job.source, job.patch, job.function, job.check_number)
+        verdict = checks.verdict(job.page, job.fixed, job.question, job.notes)
         return self.send("check", job=job_id, verdict=verdict)

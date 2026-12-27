@@ -1,6 +1,8 @@
 import argparse
 
 from . import attacks
+from .listen import listen
+from .network import label
 from .world import World
 
 
@@ -23,12 +25,12 @@ def show_points(network):
 def main():
     parser = argparse.ArgumentParser(prog="skin")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("demo", help="three agents find, fix and check real bugs")
+    commands.add_parser("demo", help="three agents make a quiz work for a blind student")
     attack = commands.add_parser("attack", help="run one attack")
     attack.add_argument("name", choices=attacks.ATTACKS)
     attack.add_argument("--accounts", type=int, help="fake-reviews: how many accounts to open")
     attack.add_argument("--honest-first", type=int, help="bad-work: honest jobs before cheating")
-    attack.add_argument("--rounds", type=int, help="collusion: how many planted bugs")
+    attack.add_argument("--rounds", type=int, help="collusion: how many questions to break and fix")
     attack.add_argument("--log", action="store_true", help="also print the activity log")
     serve = commands.add_parser("serve", help="open the dashboard")
     serve.add_argument("--port", type=int, default=8000)
@@ -42,8 +44,12 @@ def main():
 
     world = World()
     if args.command == "demo":
-        world.fix_gradebook()
+        before = {f"q{n}": listen(world.page, f"q{n}") for n in range(1, 6)}
+        world.fix_quiz()
         show_log(world.network)
+        for question, lines in before.items():
+            print(f"\n{label(question).capitalize()}\n  before: {' | '.join(lines)}")
+            print(f"  after:  {' | '.join(listen(world.page, question))}")
         show_points(world.network)
         return
 

@@ -1,15 +1,19 @@
 import dataclasses
+import json
 import random
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from skin import checks
+from skin import brain, checks
 from skin.attacks import Rogue, add_rogue, plant
 from skin.crew import Checker, Fixer
 from skin.identity import Identity
+from skin.listen import parse
 from skin.network import Refused
 from skin.points import NotEnoughPoints, Points
-from skin.world import FUNCTIONS, GRADEBOOK, World
+from skin.world import NOTES, QUIZ, World
 
 
 @pytest.fixture
@@ -19,30 +23,19 @@ def world():
 
 # -- the real task
 
-def test_three_agents_fix_every_bug(world):
-    fixed = world.fix_gradebook()
-    assert [f for f in FUNCTIONS if checks.leaks(GRADEBOOK, f)] == FUNCTIONS[:3]
-    assert not any(checks.leaks(fixed, f) for f in FUNCTIONS)
+def test_quiz_works_with_a_screen_reader_after(world):
+    questions = ["q1", "q2", "q3", "q4", "q5"]
+    broken = [q for q in questions if checks.problems(QUIZ, q, NOTES.get(q))]
+    assert broken == ["q1", "q2", "q3", "q4"]
+    fixed = world.fix_quiz()
+    assert not any(checks.problems(fixed, q, NOTES.get(q)) for q in questions)
     assert world.network.log.intact()
 
 
-@pytest.mark.parametrize("body, reason", [
-    ("    return []", "normal lookups"),
-    ("    if name == \"x' OR '1'='1\":\n        return []\n" 
-     "    return db.execute(f\"SELECT id, name, grade_level FROM students WHERE name = '{name}'\").fetchall()",
-     "still gets data out"),
-    ("    return nonsense", "normal lookups"),
-    ("    while True: pass", "normal lookups"),
-])
-def test_bad_patches_are_rejected(body, reason):
-    patch = checks.replace_function(GRADEBOOK, "find_student", f"def find_student(db, name):\n{body}")
-    result = checks.verdict(GRADEBOOK, patch, "find_student", 4242)
-    assert not result["passed"] and reason in result["reason"]
-
-
-def test_patch_cannot_touch_other_code():
-    patch = checks.parameterize(GRADEBOOK, "find_student") + "\nextra = 1\n"
-    assert "outside" in checks.verdict(GRADEBOOK, patch, "find_student")["reason"]
+def test_three_different_agents_work_on_a_job(world):
+    world.fix_quiz()
+    job = world.network.jobs[1]
+    assert len({job.poster, job.worker, job.checker}) == 3
 
 
 # -- identity
@@ -70,7 +63,7 @@ def test_agent_cannot_write_its_own_record(world, extra):
 
 def test_owner_limits_are_enforced(world):
     with pytest.raises(Refused, match="doesn't allow"):
-        world.litmus.send("post", function="find_student", source=GRADEBOOK, value=10)
+        world.litmus.send("post", question="q1", page=QUIZ, value=10)
     job = plant(world, world.magpie, 20)
     with pytest.raises(Refused, match="caps"):
         world.wren.send("take", job=job)
@@ -151,7 +144,7 @@ def test_lying_checker_is_caught(world):
     rogue = add_rogue(world)
     job = plant(world, world.magpie, 10)
     rogue.send("take", job=job)
-    rogue.fake_fix(job)
+    rogue.fake_fix(world, job)
     liar = world.members[world.network.assign_checker(job)]
     before = liar.standing
     with pytest.raises(Refused, match="rerun"):
@@ -188,15 +181,33 @@ def test_edited_log_is_noticed(world):
 
 # -- using a real model
 
-def test_model_patch_goes_through_the_same_check(world, monkeypatch):
-    from skin import brain
-    good = checks.parameterize(GRADEBOOK, "report_card")
-    node = checks.get_function(good, "report_card")
-    reply = "\n".join(good.splitlines()[node.lineno - 1:node.end_lineno])
-    monkeypatch.setenv("SKIN_LLM_URL", "http://unused")
-    for answer, status in [(reply, "submitted"), ("def report_card(db, student_id):\n    return []", "open")]:
-        monkeypatch.setattr(brain, "ask_model", lambda s, f, a=answer: checks.replace_function(s, f, a))
-        job = world.magpie.send("post", function="report_card", source=GRADEBOOK, value=10)
+def test_model_answers_get_the_same_check(world, monkeypatch):
+    """Runs against a stand-in server that speaks the OpenAI format."""
+    good = str(parse(brain.apply_rules(QUIZ, "q1", {})[0]).find(id="q1"))
+    lazy = str(parse(QUIZ).find(id="q1")).replace("<input", '<input aria-label="Answer"')
+    replies = [f"Sure!\n```html\n{good}\n```", lazy, "I can't do that"]
+
+    class FakeModel(BaseHTTPRequestHandler):
+        def do_POST(self):
+            assert self.path == "/v1/chat/completions"
+            self.rfile.read(int(self.headers["Content-Length"]))
+            body = json.dumps({"choices": [{"message": {"content": replies.pop(0)}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), FakeModel)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("SKIN_LLM_URL", f"http://127.0.0.1:{server.server_port}/v1")
+
+    # good answer is used, lazy one is handed back, nonsense falls back to the rules
+    for status in ["submitted", "open", "submitted"]:
+        job = world.magpie.send("post", question="q1", page=QUIZ, value=10)
         world.sprocket.send("take", job=job)
         world.sprocket.work(job)
         assert world.network.jobs[job].status == status
+    server.shutdown()

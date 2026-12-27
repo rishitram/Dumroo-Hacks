@@ -1,0 +1,7 @@
+{
+  "q2": {
+    "description": "Diagram of a plant cell. A large round shape sits at the upper left. Arrow A points to a smaller oval at the lower right with a folded line running through it.",
+    "must_mention": ["arrow A", "oval", "folded"],
+    "answer": "mitochondri"
+  }
+}

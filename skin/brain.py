@@ -1,40 +1,74 @@
-"""How a Fixer comes up with a patch.
+"""How a Fixer repairs a question.
 
-By default it rewrites the query itself, so the project runs with no API key.
+By default it follows the rules below, so the project runs with no API key.
 Set SKIN_LLM_URL to any OpenAI-style endpoint (Ollama, Gemini, OpenAI) and it
-asks a model instead. Either way the checker decides if the patch is any good.
+asks a model instead. Either way the checker decides if the fix is any good.
 """
 import json
 import os
 import re
 import urllib.request
 
-from . import checks
+from .listen import parse
 
-PROMPT = """This Python function has a SQL injection bug. Rewrite it so user input is
-passed as query parameters. Keep the name, arguments and return value the same.
-Reply with only the function.
+PROMPT = """A blind student will take this quiz question with a screen reader.
+Fix the HTML so it makes sense read aloud:
+- name each answer box after its question, using aria-labelledby or a label
+- put radio buttons in a role="radiogroup" named after the question, and name each one after its value
+- use <th scope="col"> for table headings
+- describe images without giving away the answer. Teacher's notes: {notes}
+Don't change any visible text, input names or values. Reply with only the <section>.
 
-{code}"""
+{html}"""
 
 
-def fix(source, function):
+def fix(page, question, notes=None):
     if os.getenv("SKIN_LLM_URL"):
         try:
-            return ask_model(source, function), f"Patched by {os.getenv('SKIN_LLM_MODEL', 'a model')}"
+            return ask_model(page, question, notes), f"Fixed by {os.getenv('SKIN_LLM_MODEL', 'a model')}"
         except (OSError, KeyError, ValueError) as e:
-            print(f"model call failed ({e}), using the built-in rewrite")
-    return checks.parameterize(source, function), "Moved user input out of the query text"
+            print(f"model call failed ({e}), using the built-in rules")
+    return apply_rules(page, question, notes or {})
 
 
-def ask_model(source, function):
-    node = checks.get_function(source, function)
-    code = "\n".join(source.splitlines()[node.lineno - 1:node.end_lineno])
+def apply_rules(page, question, notes):
+    soup = parse(page)
+    section = soup.find(id=question)
+    asked = section.find(class_="question")
+    asked["id"] = asked.get("id") or f"{question}-text"
+    did = []
+
+    for box in section.find_all("input", type="text"):
+        box["aria-labelledby"] = asked["id"]
+        did.append("named the answer box after the question")
+    choices = section.find_all("input", type="radio")
+    if choices:
+        choices[0].parent["role"] = "radiogroup"
+        choices[0].parent["aria-labelledby"] = asked["id"]
+        for choice in choices:
+            choice["aria-label"] = choice["value"]
+        did.append("named each choice")
+    for image in section.find_all("img"):
+        image["alt"] = notes.get("description", "")
+        did.append("described the diagram")
+    for table in section.find_all("table"):
+        for cell in table.find("tr").find_all("td"):
+            cell.name = "th"
+            cell["scope"] = "col"
+        did.append("marked the table headings")
+    note = " and ".join(did)
+    return str(soup), note[:1].upper() + note[1:]
+
+
+def ask_model(page, question, notes):
+    soup = parse(page)
+    section = soup.find(id=question)
+    description = (notes or {}).get("description", "none")
     request = urllib.request.Request(
         os.environ["SKIN_LLM_URL"].rstrip("/") + "/chat/completions",
         data=json.dumps({
             "model": os.getenv("SKIN_LLM_MODEL", "llama3.2"),
-            "messages": [{"role": "user", "content": PROMPT.format(code=code)}],
+            "messages": [{"role": "user", "content": PROMPT.format(html=section, notes=description)}],
             "temperature": 0,
         }).encode(),
         headers={"Content-Type": "application/json",
@@ -42,5 +76,8 @@ def ask_model(source, function):
     )
     with urllib.request.urlopen(request, timeout=60) as response:
         reply = json.load(response)["choices"][0]["message"]["content"]
-    fenced = re.search(r"```(?:python)?\n(.*?)```", reply, re.S)
-    return checks.replace_function(source, function, fenced.group(1) if fenced else reply)
+    found = re.search(r"<section.*</section>", reply, re.S)
+    if not found:
+        raise ValueError("no <section> in the reply")
+    section.replace_with(parse(found.group(0)))
+    return str(soup)

@@ -17,6 +17,10 @@ SMALLEST_JOB = 10
 PROFILE_FIELDS = {"name", "owner", "public_key", "skills", "allowed", "max_job"}
 
 
+def label(question):
+    return "question " + question.lstrip("q")
+
+
 class Refused(Exception):
     """The network said no. The message is shown to people, so keep it readable."""
 
@@ -41,15 +45,15 @@ class Agent:
 class Job:
     id: int
     poster: str
-    function: str
-    source: str
+    question: str
+    page: str
+    notes: dict  # what the teacher says a diagram shows, never sent to students
     value: int
-    evidence: list
+    problems: list
     status: str = "open"  # open, taken, submitted, proven
     worker: str | None = None
     checker: str | None = None
-    check_number: int | None = None  # chosen by the network, goes into the attack strings
-    patch: str | None = None
+    fixed: str | None = None
     verdict: dict | None = None
     turned_down: list = field(default_factory=list)  # workers who already failed it
 
@@ -191,18 +195,18 @@ class Network:
 
     # -- jobs -------------------------------------------------------------
 
-    def _post(self, poster, function, source, value):
+    def _post(self, poster, question, page, value, notes=None):
         if value not in (10, 20, 30):
             raise Refused("jobs are worth 10, 20 or 30 points")
         if self.points[poster.id].own < value // 2:
             raise Refused(f"{poster.name} can't cover the {value // 2}-point reward")
-        evidence = checks.leaks(source, function)
-        if not evidence:
-            raise Refused(f"{function} has no bug to fix")
-        job = Job(len(self.jobs) + 1, poster.id, function, source, value, evidence)
+        found = checks.problems(page, question, notes)
+        if not found:
+            raise Refused(f"{question} already works with a screen reader")
+        job = Job(len(self.jobs) + 1, poster.id, question, page, notes or {}, value, found)
         self.jobs[job.id] = job
-        self.log.add("post", f"{poster.name} posted a {value}-point job: fix {function}()",
-                     f"{evidence[0]!r} gets data it shouldn't", poster.id, job=job.id)
+        self.log.add("post", f"{poster.name} posted a {value}-point job: fix {label(question)}",
+                     "; ".join(found).capitalize(), poster.id, job=job.id)
         return job.id
 
     def _take(self, worker, job):
@@ -217,12 +221,12 @@ class Network:
                      "You can only take a job if you have as much to lose as it's worth",
                      worker.id, job=job.id)
 
-    def _submit(self, worker, job, patch, note=""):
+    def _submit(self, worker, job, fixed, note=""):
         job = self._get_job(job, "taken")
         if job.worker != worker.id:
             raise Refused("not your job")
-        job.patch, job.status = patch, "submitted"
-        self.log.add("submit", f"{worker.name} says {job.function}() is fixed", note,
+        job.fixed, job.status = fixed, "submitted"
+        self.log.add("submit", f"{worker.name} says {label(job.question)} is fixed", note,
                      worker.id, job=job.id)
 
     def _hand_back(self, worker, job, note=""):
@@ -247,7 +251,6 @@ class Network:
         if not able:
             raise Refused("no independent checker is available")
         job.checker = self._rng.choice(able).id
-        job.check_number = self._rng.randint(1000, 9999)
         return job.checker
 
     def _check(self, checker, job, verdict):
@@ -255,7 +258,7 @@ class Network:
         if checker.id != job.checker:
             raise Refused(f"{checker.name} wasn't picked to check this job")
 
-        actual = checks.verdict(job.source, job.patch, job.function, job.check_number)
+        actual = checks.verdict(job.page, job.fixed, job.question, job.notes)
         if verdict["passed"] != actual["passed"]:
             lost = self.points.burn(checker.id, job.value)
             checker.failed += 1
@@ -278,7 +281,7 @@ class Network:
         self.points.unlock(worker.id, job.value)
         worker.passed += 1
         checker.passed += 1
-        self.log.add("proven", f"{checker.name} proved job {job.id} is fixed",
+        self.log.add("proven", f"{checker.name} proved {label(job.question)} is fixed",
                      job.verdict["reason"], checker.id, job=job.id)
 
         reward = job.value // 2
@@ -310,7 +313,7 @@ class Network:
         worker.failed += 1
         job.turned_down.append(worker.id)
         job.worker, job.checker, job.status = None, None, "open"
-        self.log.add("caught", f"{checker.name} caught {worker.name}: {job.function}() is still broken",
+        self.log.add("caught", f"{checker.name} caught {worker.name}: {label(job.question)} still isn't usable",
                      job.verdict["reason"], checker.id, job=job.id, attack="bad work")
         blame = [f"{self.agents[v].name} lost {n} it had lent" for v, n in lost_by.items()]
         self.log.add("burned", f"{worker.name} lost {job.value} points",

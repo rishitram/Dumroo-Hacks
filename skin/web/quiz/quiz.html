@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plant cells quiz</title>
+<style>
+body { font: 15px/1.45 Georgia, serif; margin: 18px 22px; color: #1c1c1c; }
+h1 { font-size: 21px; margin: 0 0 12px; }
+section { margin: 0 0 20px; }
+.question { display: block; font-weight: bold; margin: 0 0 7px; }
+input[type=text] { width: 210px; padding: 5px; border: 1px solid #777; }
+td, th { border: 1px solid #999; padding: 3px 12px; font-weight: normal; text-align: left; }
+table { border-collapse: collapse; margin-bottom: 8px; }
+img { display: block; width: 210px; margin-bottom: 8px; }
+.swatch { display: inline-block; width: 38px; height: 22px; margin: 0 18px 0 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<h1>Plant cells quiz</h1>
+<form>
+<section id="q1">
+<p class="question">1. Why do plant cells need sunlight?</p>
+<input type="text" name="a1">
+</section>
+<section id="q2">
+<p class="question">2. What is arrow A pointing to?</p>
+<img src="cell.svg">
+<input type="text" name="a2">
+</section>
+<section id="q3">
+<p class="question">3. How far away was the lamp when the pondweed made 20 bubbles a minute?</p>
+<table>
+<tr><td>Lamp distance (cm)</td><td>Bubbles per minute</td></tr>
+<tr><td>10</td><td>42</td></tr>
+<tr><td>20</td><td>31</td></tr>
+<tr><td>30</td><td>20</td></tr>
+</table>
+<input type="text" name="a3">
+</section>
+<section id="q4">
+<p class="question">4. What color does iodine turn when it touches starch?</p>
+<div>
+<input type="radio" name="a4" value="orange"><span class="swatch" style="background:#e0812b"></span>
+<input type="radio" name="a4" value="blue-black"><span class="swatch" style="background:#1b2240"></span>
+<input type="radio" name="a4" value="green"><span class="swatch" style="background:#3f8f3a"></span>
+</div>
+</section>
+<section id="q5">
+<label class="question" for="a5">5. Name one thing a plant cell has that an animal cell doesn't.</label>
+<input type="text" name="a5" id="a5">
+</section>
+</form>
+</body>
+</html>

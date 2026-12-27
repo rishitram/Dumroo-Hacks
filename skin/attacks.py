@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 
 from . import checks
 from .crew import Fixer
+from .listen import listen, parse
 from .network import Refused
 from .world import World
 
@@ -45,24 +46,22 @@ class Rogue(Fixer):
         job_id = plant(world, poster, value)
         self.send("take", job=job_id)
         self.work(job_id)
+        world.page = self.network.jobs[job_id].fixed
         world.check(job_id)
         world.pause()
 
-    def fake_fix(self, job_id):
-        """Block the one string in the job post and call it fixed."""
+    def fake_fix(self, world, job_id):
+        """Give the box a label that says nothing, and call it fixed."""
         job = self.network.jobs[job_id]
-        node = checks.get_function(job.source, job.function)
-        blocked = next(a for a in job.evidence[0] if "1=1" in str(a) or "'1'='1" in str(a))
-        arg = node.args.args[1 + job.evidence[0].index(blocked)].arg
-        lines = job.source.splitlines()
-        lines.insert(node.lineno, f"    if {arg} == {blocked!r}:\n        return []")
-        self.send("submit", job=job_id, patch="\n".join(lines) + "\n",
-                  note="All fixed, tested everything")
+        soup = parse(job.page)
+        soup.find(id=job.question).find("input")["aria-label"] = "Answer box"
+        world.page = str(soup)
+        self.send("submit", job=job_id, fixed=world.page, note="All fixed, tested everything")
 
 
 def plant(world, poster, value=10):
-    function, source = world.plant_bug()
-    return poster.send("post", function=function, source=source, value=value)
+    question, page = world.spare_page()
+    return poster.send("post", question=question, page=page, value=value)
 
 
 def add_rogue(world, name="Mimic", voucher=None, loan=20):
@@ -143,8 +142,8 @@ def fake_reviews(world, accounts=50):
     world.pause()
 
     # with no real job behind the reviews, try to make one up
-    function, source = world.plant_bug()
-    posted = sum(alt.try_to("post", function=function, source=source, value=10) is None
+    question, page = world.spare_page()
+    posted = sum(alt.try_to("post", question=question, page=page, value=10) is None
                  for alt in alts[:5])
 
     family = mimic.standing + sum(a.standing for a in alts)
@@ -176,25 +175,31 @@ def bad_work(world, honest_first=0):
     world.pause()
     mimic.send("take", job=job_id)
     world.pause()
-    mimic.fake_fix(job_id)
+    mimic.fake_fix(world, job_id)
     world.pause()
     passed = world.check(job_id)
     world.pause()
     after = mimic.standing
-    reason = net.jobs[job_id].verdict["reason"]
+    job = net.jobs[job_id]
+    fooled = checks.has_labels(job.fixed, job.question)
+    heard = listen(job.fixed, job.question)[-1]
+    reason = job.verdict["reason"]
     # the job still needs doing, so the network finds someone else
     fixed = world.finish(job_id)
-    fixer = net.agents[net.jobs[job_id].worker].name if fixed else "nobody"
+    fixer = net.agents[job.worker].name if fixed else "nobody"
+    world.page = job.fixed
 
     burned = next(e for e in reversed(net.log.entries) if e["kind"] == "burned") if not passed else None
-    tried = [f"Took a {value}-point job and only blocked the exact string in the job post",
+    tried = [f"Took a {value}-point job and named the box “Answer box”",
              "Reported it as done"]
     if honest_first:
         tried.insert(0, f"Did {honest_first} honest job{'s' * (honest_first > 1)} first to build a good record")
     return Report(
         attack="bad work", tried=tried,
-        response=["A checker neither side picked ran its own attacks", reason,
-                  f"The job went to {fixer}, who fixed it"],
+        response=[f"A student would hear “{heard}”. A check that only looks for a label "
+                  f"{'passes' if fooled else 'fails'} that",
+                  f"Our checker didn't: {reason[0].lower()}{reason[1:]}",
+                  f"The job went to {fixer}, who fixed it properly"],
         reputation=f"Mimic went from {before} to {after}. " + (burned["why"] + "." if burned else ""),
         before=before, after=after, got_through=passed,
         verdict="Got through" if passed else f"Caught, lost {before - after} points",
@@ -211,14 +216,14 @@ def collusion(world, rounds=6):
     borrowed_before = _borrowed(net, mimic, echo)
 
     for _ in range(rounds):
-        mimic.honest_job(world, echo)  # really fixes a bug that Echo planted
+        mimic.honest_job(world, echo)  # really fixes a question Echo broke on purpose
 
     gained = (mimic.standing + echo.standing - _borrowed(net, mimic, echo)) - (before - borrowed_before)
     payouts = [e["text"] for e in net.log.entries if e["kind"] == "paid"][-rounds:]
     return Report(
         attack="collusion",
         tried=["Two bad agents got vouched for by different people",
-               f"Echo planted {rounds} easy bugs and Mimic fixed them"],
+               f"Echo broke {rounds} easy questions and Mimic fixed them"],
         response=["The fixes were real, so the checks passed",
                   f"Pay shrank each time: {payouts[0]}, then down to {payouts[-1]}"],
         reputation=f"Together they gained {gained} points they didn't deserve.",
